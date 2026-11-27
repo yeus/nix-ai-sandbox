@@ -1,0 +1,4 @@
+interface:
+  display_name: "Resolve Merge Conflicts"
+  short_description: "Audit and resolve merges by intent"
+  default_prompt: "Use $resolve-merge-conflicts to audit this paused merge, ask me about semantic choices, and resolve only what I approve."

@@ -27,8 +27,11 @@ insufficient evidence of semantic compatibility.
 
 4. Preserve unrelated staged, unstaged, and untracked work. Never abort, skip, amend, continue,
    commit, switch branches, or push unless the user separately authorizes that action.
-5. Ask who should run `git rebase --continue` only when the user's instruction is unclear. If the
-   user wants to continue it themselves, leave the repository paused after staging resolutions.
+5. Treat continuation as a separate authorization. Resolving conflicts, proceeding with the work,
+   or "continuing" the conflict set does not authorize `git rebase --continue`; only an explicit
+   instruction to run that Git command does. If the user wants to continue it themselves, or the
+   instruction is ambiguous, leave the repository paused after staging resolutions. Never run the
+   continuation speculatively to discover the next conflict.
 
 ## Reconstruct both intents
 
@@ -57,6 +60,8 @@ for:
 
 - a newer API or architecture being reverted by an older cleanly applied hunk;
 - two sources of truth surviving under different names;
+- parallel presentation modes, adapters, or configuration flows for one capability, such as two
+  responsive layouts for the same dock;
 - injected host or runtime dependencies bypassed by a default singleton;
 - new lifecycle operations, cleanup, flushing, or disposal being lost;
 - configuration fields added on the base but omitted by a refactor;
@@ -67,6 +72,20 @@ for:
 
 Compare the staged automatic merge against both intent patches. Search changed symbols across the
 resulting tree. A path-overlap inventory is a starting point, not the end of the audit.
+
+### Unify duplicated capabilities
+
+When both intents implement the same capability under different names, props, flags, APIs, layouts,
+or code paths, treat consolidation as part of the resolution. Choose the owning implementation based
+on architecture, callers, tests, and chronology; migrate callers and remove the redundant path when
+that keeps behavior correct. Preserve both only when they are genuinely distinct capabilities or when
+the choice changes behavior materially, and raise that as a semantic decision.
+
+Presentation variants of the same interaction, such as two responsive layouts for one dock, are still
+one capability. Choose one implementation or make the variants explicit modes of a single
+implementation; do not keep parallel templates, props, and code paths merely because each side
+supplied one. Retain both only for a concrete product or accessibility requirement, and record the
+owner and removal condition for any temporary duplication.
 
 ## Stop at real decisions
 
@@ -115,9 +134,11 @@ leaving rebase metadata intact. Report:
 - the current replayed commit and new base;
 - explicit conflicts resolved;
 - silent semantic conflicts found and how they were handled;
+- duplicated capabilities unified, or why both were intentionally retained;
 - unresolved decisions or remaining todo commits;
 - checks run and checks skipped;
 - the exact fact that `git rebase --continue` was not run.
 
 Do not imply that later commits are conflict-free. Each continuation can reveal another explicit or
-semantic conflict and requires a fresh audit.
+semantic conflict and requires a fresh audit. Unless this request explicitly authorized
+`git rebase --continue`, leave the rebase paused even when every conflict is staged.
