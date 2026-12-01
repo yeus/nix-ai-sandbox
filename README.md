@@ -1085,7 +1085,10 @@ OpenCode, Pi, and Claude Code use symlinks to the same file:
 ```
 
 Claude Code names its user memory file `CLAUDE.md`, so that link carries the
-shared instructions under the filename the tool loads at startup.
+shared instructions under the filename the tool loads at startup. Its bundled
+AGENTS.md plugin is seeded with `instructionFiles: claude-md-and-agents-md`, so
+a directory's `AGENTS.md` loads beside any `CLAUDE.md` instead of being skipped
+when one exists; the sandbox never creates project `CLAUDE.md` files.
 
 User-owned skills are seeded from the image's checked-in `skills/` directory
 into `~/.agents/skills`. OpenCode and Pi discover that standard location

@@ -85,6 +85,10 @@ If rules conflict, follow the higher-priority rule and state the tradeoff briefl
   directly from within the sandbox.
 - Project-local `AGENTS.md` and the shared global `AGENTS.md` are different
   layers; do not confuse them when applying instruction changes.
+- Claude Code's bundled AGENTS.md plugin is configured with
+  `instructionFiles: claude-md-and-agents-md`, so every directory's
+  `AGENTS.md` loads beside any `CLAUDE.md` instead of being skipped. Do not
+  add `CLAUDE.md` files to projects.
 - tycli must load `/sandbox-home/.codex/AGENTS.md` explicitly to join this
   global layer. The sandbox exposes the path but cannot make tycli consume it;
   that loader belongs in the Taskyon repository.

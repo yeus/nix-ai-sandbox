@@ -22,11 +22,24 @@ printf '%s\n' "$*" >>"$AI_SANDBOX_TEST_NPM_LOG"
 EOF
 chmod +x "$fake_bin/npm"
 
+cat >"$fake_bin/claude" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+{
+  printf 'args: %s\n' "$*"
+  printf 'stdin: '
+  cat
+  printf '\n'
+} >>"$AI_SANDBOX_TEST_CLAUDE_LOG"
+EOF
+chmod +x "$fake_bin/claude"
+
 export HOME="$test_home"
 export CODEX_HOME="$test_home/.codex"
 export PATH="$fake_bin:/usr/bin:/bin"
 export NPM_CONFIG_PREFIX="$test_home/.npm-global"
 export AI_SANDBOX_TEST_NPM_LOG="$test_root/npm.log"
+export AI_SANDBOX_TEST_CLAUDE_LOG="$test_root/claude.log"
 
 bash "$repo_root/ai-sandbox/ai-sandbox-default-install.sh" \
   --only pi
@@ -54,6 +67,12 @@ cmp "$CODEX_HOME/AGENTS.md" "$test_root/AGENTS.md"
   "$CODEX_HOME/AGENTS.md" ]]
 [[ "$(readlink -f "$HOME/.claude/CLAUDE.md")" == \
   "$CODEX_HOME/AGENTS.md" ]]
+grep -Fx \
+  'args: plugin configure cc-plugin-agents-md@builtin --values-stdin' \
+  "$AI_SANDBOX_TEST_CLAUDE_LOG"
+grep -Fx \
+  'stdin: {"instructionFiles":"claude-md-and-agents-md"}' \
+  "$AI_SANDBOX_TEST_CLAUDE_LOG"
 [[ -f "$HOME/.agents/skills/example-skill/SKILL.md" ]]
 [[ -f "$HOME/.agents/skills/existing-skill/SKILL.md" ]]
 [[ "$(readlink -f "$CODEX_HOME/skills/example-skill")" == \
@@ -108,5 +127,28 @@ for link in \
     exit 1
   fi
 done
+
+mkdir -p "$HOME/.claude"
+jq -n '{pluginConfigs:{"cc-plugin-agents-md@builtin":{options:{instructionFiles:"claude-md"}}}}' \
+  >"$HOME/.claude/settings.json"
+: >"$AI_SANDBOX_TEST_CLAUDE_LOG"
+AI_SANDBOX_DEFAULT_AGENTS="$test_root/AGENTS.md" \
+AI_SANDBOX_DEFAULT_SKILLS="$default_skills" \
+  bash "$repo_root/ai-sandbox/ai-sandbox-agent-config.sh"
+if [[ -s "$AI_SANDBOX_TEST_CLAUDE_LOG" ]]; then
+  echo "agent config overwrote an explicit Claude instruction-files choice" >&2
+  exit 1
+fi
+
+rm -f "$HOME/.claude/settings.json"
+: >"$AI_SANDBOX_TEST_CLAUDE_LOG"
+AI_SANDBOX_DEFAULT_AGENTS="$test_root/AGENTS.md" \
+AI_SANDBOX_DEFAULT_SKILLS="$default_skills" \
+PATH="/usr/bin:/bin" \
+  bash "$repo_root/ai-sandbox/ai-sandbox-agent-config.sh"
+if [[ -s "$AI_SANDBOX_TEST_CLAUDE_LOG" ]]; then
+  echo "agent config invoked Claude Code without it being installed" >&2
+  exit 1
+fi
 
 echo "ai-sandbox shared agent config tests passed"

@@ -8,6 +8,8 @@ shared_skills="$HOME/.agents/skills"
 default_agents="${AI_SANDBOX_DEFAULT_AGENTS:-/usr/local/share/ai-sandbox/default-AGENTS.md}"
 default_skills="${AI_SANDBOX_DEFAULT_SKILLS:-/usr/local/share/ai-sandbox/default-skills}"
 disable_seed="$codex_home/.disable_default_agents_seed"
+claude_instruction_plugin="cc-plugin-agents-md@builtin"
+claude_instruction_files="claude-md-and-agents-md"
 
 link_shared_file() {
   local source="$1"
@@ -79,12 +81,34 @@ link_codex_skills() {
   done
 }
 
+configure_claude_project_instructions() {
+  local settings="$HOME/.claude/settings.json"
+
+  command -v claude >/dev/null 2>&1 || return 0
+  # Claude Code loads a directory's AGENTS.md only where that directory has no
+  # CLAUDE.md, and owns plus validates its own plugin configuration. Seed the
+  # mode that also loads AGENTS.md beside a CLAUDE.md, but keep an explicit
+  # user choice. The settings schema is never hand-written here.
+  if command -v jq >/dev/null 2>&1 && [[ -f "$settings" ]] \
+    && jq -e --arg plugin "$claude_instruction_plugin" \
+      '.pluginConfigs[$plugin].options.instructionFiles' \
+      "$settings" >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! printf '{"instructionFiles":"%s"}' "$claude_instruction_files" \
+    | claude plugin configure "$claude_instruction_plugin" --values-stdin \
+      >/dev/null; then
+    echo "AI_SANDBOX_WARNING: could not set Claude Code project instructions" >&2
+  fi
+}
+
 seed_default_instructions
 if [[ -f "$codex_agents" ]]; then
   link_shared_file "$codex_agents" "$HOME/.config/opencode/AGENTS.md"
   link_shared_file "$codex_agents" "$HOME/.pi/agent/AGENTS.md"
   link_shared_file "$codex_agents" "$HOME/.claude/CLAUDE.md"
 fi
+configure_claude_project_instructions
 migrate_codex_skills
 seed_default_skills
 link_codex_skills
