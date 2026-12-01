@@ -1076,12 +1076,16 @@ from image default:
 /usr/local/share/ai-sandbox/default-AGENTS.md
 ```
 
-OpenCode and Pi use symlinks to the same file:
+OpenCode, Pi, and Claude Code use symlinks to the same file:
 
 ```text
 ~/.config/opencode/AGENTS.md
 ~/.pi/agent/AGENTS.md
+~/.claude/CLAUDE.md
 ```
+
+Claude Code names its user memory file `CLAUDE.md`, so that link carries the
+shared instructions under the filename the tool loads at startup.
 
 User-owned skills are seeded from the image's checked-in `skills/` directory
 into `~/.agents/skills`. OpenCode and Pi discover that standard location

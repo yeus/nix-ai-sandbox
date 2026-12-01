@@ -64,15 +64,17 @@ If rules conflict, follow the higher-priority rule and state the tradeoff briefl
 
 ## Shared global AGENTS.md (single source of truth)
 
-- Codex, OpenCode, and Pi share the same global AGENTS.md through symlinks:
+- Codex, OpenCode, Pi, and Claude Code share the same global instructions
+  through symlinks:
   - Codex reads: `~/.codex/AGENTS.md`
   - OpenCode reads: `~/.config/opencode/AGENTS.md`
   - Pi reads: `~/.pi/agent/AGENTS.md`
-  - The OpenCode and Pi paths are symlinks to the Codex path, so editing any
-    path changes the same content.
+  - Claude Code reads its user memory file: `~/.claude/CLAUDE.md`
+  - The OpenCode, Pi, and Claude Code paths are symlinks to the Codex path, so
+    editing any path changes the same content.
 - The AI can modify the shared global instructions file at:
   `/sandbox-home/.codex/AGENTS.md`
-  (or either symlink above).
+  (or any symlink above).
 - The AI can sync/reset global instructions with `ai-sandbox` commands from
   host side:
   - `ai-sandbox agents pull|push`
