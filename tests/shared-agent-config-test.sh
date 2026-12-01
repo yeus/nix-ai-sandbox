@@ -52,6 +52,8 @@ cmp "$CODEX_HOME/AGENTS.md" "$test_root/AGENTS.md"
   "$CODEX_HOME/AGENTS.md" ]]
 [[ "$(readlink -f "$HOME/.pi/agent/AGENTS.md")" == \
   "$CODEX_HOME/AGENTS.md" ]]
+[[ "$(readlink -f "$HOME/.claude/CLAUDE.md")" == \
+  "$CODEX_HOME/AGENTS.md" ]]
 [[ -f "$HOME/.agents/skills/example-skill/SKILL.md" ]]
 [[ -f "$HOME/.agents/skills/existing-skill/SKILL.md" ]]
 [[ "$(readlink -f "$CODEX_HOME/skills/example-skill")" == \
@@ -87,8 +89,24 @@ printf '%s\n' '# Host-synced instructions' \
   '../../.codex/AGENTS.md' ]]
 [[ "$(readlink "$sync_home/.pi/agent/AGENTS.md")" == \
   '../../.codex/AGENTS.md' ]]
+[[ "$(readlink "$sync_home/.claude/CLAUDE.md")" == \
+  '../.codex/AGENTS.md' ]]
 cmp \
   "$sync_home/.config/opencode/AGENTS.md" \
   "$sync_home/.codex/AGENTS.md"
+cmp \
+  "$sync_home/.claude/CLAUDE.md" \
+  "$sync_home/.codex/AGENTS.md"
+
+"$repo_root/ai-sandbox/ai-sandbox" agents clear
+for link in \
+  "$sync_home/.config/opencode/AGENTS.md" \
+  "$sync_home/.pi/agent/AGENTS.md" \
+  "$sync_home/.claude/CLAUDE.md"; do
+  if [[ -e "$link" || -L "$link" ]]; then
+    echo "agents clear left a shared instructions link: $link" >&2
+    exit 1
+  fi
+done
 
 echo "ai-sandbox shared agent config tests passed"

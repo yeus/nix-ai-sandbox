@@ -83,6 +83,7 @@ seed_default_instructions
 if [[ -f "$codex_agents" ]]; then
   link_shared_file "$codex_agents" "$HOME/.config/opencode/AGENTS.md"
   link_shared_file "$codex_agents" "$HOME/.pi/agent/AGENTS.md"
+  link_shared_file "$codex_agents" "$HOME/.claude/CLAUDE.md"
 fi
 migrate_codex_skills
 seed_default_skills

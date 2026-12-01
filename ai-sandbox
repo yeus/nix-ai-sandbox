@@ -180,8 +180,12 @@ run_agents_sync() {
   local sync_mode="$1"
   local path_arg="$2"
   local host_codex_home host_agents default_path disable_seed default_agents
-  local opencode_config_dir opencode_agents opencode_agents_target
-  local pi_config_dir pi_agents pi_agents_target
+  local entry label relative_path link_value target
+  local shared_links=(
+    "OpenCode|.config/opencode/AGENTS.md|../../.codex/AGENTS.md"
+    "Pi|.pi/agent/AGENTS.md|../../.codex/AGENTS.md"
+    "Claude|.claude/CLAUDE.md|../.codex/AGENTS.md"
+  )
 
   require_absolute_home_storage
   host_codex_home="$HOME_STORAGE/.codex"
@@ -190,13 +194,6 @@ run_agents_sync() {
   default_agents="$BUILD_CONTEXT/AGENTS.md"
   ensure_host_codex_home "$host_codex_home"
   default_path="$PWD/AGENTS.md"
-
-  opencode_config_dir="$HOME_STORAGE/.config/opencode"
-  opencode_agents="$opencode_config_dir/AGENTS.md"
-  opencode_agents_target="../../.codex/AGENTS.md"
-  pi_config_dir="$HOME_STORAGE/.pi/agent"
-  pi_agents="$pi_config_dir/AGENTS.md"
-  pi_agents_target="../../.codex/AGENTS.md"
 
   if [[ -n "$path_arg" ]]; then
     if [[ "$path_arg" == /* ]]; then
@@ -234,29 +231,25 @@ run_agents_sync() {
       ;;
   esac
 
-  mkdir -p "$opencode_config_dir" "$pi_config_dir"
-  if [[ -f "$host_agents" ]]; then
-    if [[ -L "$opencode_agents" ]]; then
-      ln -sfn "$opencode_agents_target" "$opencode_agents"
-      echo "Linked OpenCode global AGENTS to $host_agents"
-    elif [[ -e "$opencode_agents" ]]; then
-      echo "Preserved existing OpenCode global instructions at $opencode_agents" >&2
-    else
-      ln -s "$opencode_agents_target" "$opencode_agents"
-      echo "Linked OpenCode global AGENTS to $host_agents"
+  for entry in "${shared_links[@]}"; do
+    IFS='|' read -r label relative_path link_value <<<"$entry"
+    target="$HOME_STORAGE/$relative_path"
+    if [[ -f "$host_agents" ]]; then
+      mkdir -p "$(dirname "$target")"
+      if [[ -L "$target" ]]; then
+        ln -sfn "$link_value" "$target"
+        echo "Linked $label global instructions to $host_agents"
+      elif [[ -e "$target" ]]; then
+        echo "Preserved existing $label global instructions at $target" >&2
+      else
+        ln -s "$link_value" "$target"
+        echo "Linked $label global instructions to $host_agents"
+      fi
+    elif [[ -L "$target" ]]; then
+      rm -f "$target"
     fi
-    if [[ ! -e "$pi_agents" && ! -L "$pi_agents" ]]; then
-      ln -s "$pi_agents_target" "$pi_agents"
-      echo "Linked Pi global AGENTS to $host_agents"
-    elif [[ -L "$pi_agents" ]]; then
-      ln -sfn "$pi_agents_target" "$pi_agents"
-      echo "Linked Pi global AGENTS to $host_agents"
-    else
-      echo "Preserved existing Pi global instructions at $pi_agents" >&2
-    fi
-  else
-    [[ ! -L "$opencode_agents" ]] || rm -f "$opencode_agents"
-    [[ ! -L "$pi_agents" ]] || rm -f "$pi_agents"
+  done
+  if [[ ! -f "$host_agents" ]]; then
     echo "Removed shared global AGENTS symlinks (no source file)"
   fi
 }
