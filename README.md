@@ -203,7 +203,8 @@ ai-sandbox agents pull --file ./AGENTS.md --force
 ```
 
 Inside sandbox terminals, `ai-sandbox` is available as an alias to
-`/workspace/ai-sandbox/ai-sandbox`, so these `agents` commands can be run there too.
+`/workspace/ai-sandbox/ai-sandbox`. Prefix `agents` and `skills` commands with
+`AI_SANDBOX_HOME_STORAGE=/sandbox-home` so they target the mounted home.
 
 Sync shared user-owned skills:
 
@@ -1129,6 +1130,43 @@ To re-enable default seeding later:
 ```bash
 ais bash -lc 'rm -f ~/.codex/.disable_default_agents_seed'
 ```
+
+### Syncing agent config across computers
+
+The checked-in `AGENTS.md` and `skills/` directory are the canonical defaults.
+Sandbox home storage is per computer and is seeded only when a target is
+missing, so pulling this repository or rebuilding the image does not update an
+existing home.
+
+After committing a change here, update each computer from its checkout:
+
+```bash
+cd /path/to/ai-sandbox
+git pull
+ai-sandbox agents push --force
+ai-sandbox skills push --force
+```
+
+Inside a sandbox terminal, prefix the sync commands with
+`AI_SANDBOX_HOME_STORAGE=/sandbox-home` so they target the mounted home. Back up
+`~/.pi/agent/AGENTS.md` and `~/.agents/skills` before a force push if they may
+contain local edits. Restart the sandbox, or run
+`/usr/local/bin/ai-sandbox-agent-config`, so Codex links newly added skills.
+
+To check a computer before overwriting it, pull into a temporary directory and
+diff:
+
+```bash
+tmp=$(mktemp -d)
+ai-sandbox agents pull --file "$tmp/AGENTS.md"
+ai-sandbox skills pull --dir "$tmp/skills"
+diff -u AGENTS.md "$tmp/AGENTS.md"
+diff -rq skills "$tmp/skills"
+```
+
+Merge any host-only content into this repository and commit it before pushing.
+A fresh computer needs no push: the image built from this repository seeds a
+new home with the current defaults.
 
 Codex is installed in user space (`~/.npm-global`) and persisted in sandbox home:
 

@@ -89,6 +89,15 @@ cmp \
   "$default_skills/example-skill/SKILL.md" \
   "$sync_home/.agents/skills/example-skill/SKILL.md"
 
+# Replacing a read-only host skill directory must still work.
+chmod -R a-w "$sync_home/.agents/skills/example-skill"
+printf '%s\n' 'updated' >>"$default_skills/example-skill/SKILL.md"
+"$repo_root/ai-sandbox/ai-sandbox" skills push \
+  --dir "$default_skills" --force
+cmp \
+  "$default_skills/example-skill/SKILL.md" \
+  "$sync_home/.agents/skills/example-skill/SKILL.md"
+
 mkdir -p "$default_skills/.system"
 if "$repo_root/ai-sandbox/ai-sandbox" skills push \
   --dir "$default_skills" --force \

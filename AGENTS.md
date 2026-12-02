@@ -81,8 +81,9 @@ If rules conflict, follow the higher-priority rule and state the tradeoff briefl
   - `ai-sandbox agents reset` (overwrite global custom AGENTS with default template)
   - `ai-sandbox agents clear` (remove global custom AGENTS/override so default re-seeds)
 - Inside this sandbox terminal, `ai-sandbox` is available as a command alias to
-  `/workspace/ai-sandbox/ai-sandbox`, so the AI can run `ai-sandbox agents reset|clear`
-  directly from within the sandbox.
+  `/workspace/ai-sandbox/ai-sandbox`. Prefix `agents`/`skills` commands with
+  `AI_SANDBOX_HOME_STORAGE=/sandbox-home` so they target the mounted sandbox
+  home instead of a nested host-storage path.
 - Project-local `AGENTS.md` and the shared global `AGENTS.md` are different
   layers; do not confuse them when applying instruction changes.
 - Claude Code's bundled AGENTS.md plugin is configured with
@@ -107,6 +108,46 @@ If rules conflict, follow the higher-priority rule and state the tradeoff briefl
 - tycli must discover `~/.agents/skills` or accept that directory as explicit
   configuration to use the same skills. This is a Taskyon loader contract, not
   a behavior the sandbox can safely emulate.
+
+### Dynamic skill discovery (mandatory)
+
+**Skills are dynamic. The entries listed below are examples only, not an
+exhaustive or authoritative inventory.** Skills may be added, removed, or
+updated in this running sandbox at any time. Never conclude that a skill is
+unavailable simply because it is not mentioned in this `AGENTS.md`.
+
+**Before each task that could benefit from a skill**, discover the currently
+installed skills from the live filesystem, including newly added directories
+and nested skill entry points. For example, run
+`find -L /sandbox-home/.agents/skills -type f -name SKILL.md -print`.
+Inspect matching skills' `SKILL.md` metadata, read the relevant full skill
+instructions, and follow them. Do not rely on a cached list, this static
+example list, or the initial set seeded into the sandbox image.
+
+Canonical user-owned skill directory: `/sandbox-home/.agents/skills/`
+(`~/.agents/skills/`). Examples present when this file was written:
+
+- [code-review](/sandbox-home/.agents/skills/code-review/SKILL.md) — review code changes.
+- [critique-decisions](/sandbox-home/.agents/skills/critique-decisions/SKILL.md) — evaluate architectural decisions and tradeoffs.
+- [stage-reviewable-changes](/sandbox-home/.agents/skills/stage-reviewable-changes/SKILL.md) — stage focused batches for human review.
+- [commit-reviewable-changes](/sandbox-home/.agents/skills/commit-reviewable-changes/SKILL.md) — commit explicitly authorized finished changes.
+- [rebase-feat-branches](/sandbox-home/.agents/skills/rebase-feat-branches/SKILL.md) — rebase feature branches safely.
+- [resolve-rebase-conflicts](/sandbox-home/.agents/skills/resolve-rebase-conflicts/SKILL.md) — resolve conflicts in a paused rebase.
+- [resolve-merge-conflicts](/sandbox-home/.agents/skills/resolve-merge-conflicts/SKILL.md) — resolve merge conflicts.
+- [squash-reviewable-branch](/sandbox-home/.agents/skills/squash-reviewable-branch/SKILL.md) — consolidate feature-branch commits.
+- [clean-user-facing-text](/sandbox-home/.agents/skills/clean-user-facing-text/SKILL.md) — clean and finalize authorized user-facing text.
+- [prepare-overnight](/sandbox-home/.agents/skills/prepare-overnight/SKILL.md) — prepare an unattended codex-overnight run.
+- [remove-ai-marks](/sandbox-home/.agents/skills/remove-ai-marks/SKILL.md) — remove AI provenance marks and metadata.
+
+Discovery locations: Codex reads per-skill symlinks in
+`/sandbox-home/.codex/skills/`; OpenCode and Pi read the canonical
+`/sandbox-home/.agents/skills/` directory directly. The Codex `.system`
+directory is Codex-managed and separate from user-owned sandbox skills. Other
+agent or project-specific skill locations may also exist; check them when
+relevant. Use live discovery rather than treating the examples above as a
+complete list. Skill availability never grants permission to commit, push,
+rebase, or perform other destructive operations without the user's
+authorization.
 
 ## Root-cause policy (upstream first)
 
@@ -354,6 +395,11 @@ If rules conflict, follow the higher-priority rule and state the tradeoff briefl
 
 ## Reviewable Git staging
 
+- Agent handoff files are local working notes. Put every handoff,
+  continuation note, overnight task, and next-agent note in the repository's
+  Git-ignored `handoffs/` directory, and delete it once its work is complete.
+  Keep handoffs out of Git and staging batches unless the user explicitly asks
+  to version a specific handoff.
 - When the user asks to organize a dirty worktree into focused staged batches
   for them to review and commit, use the `stage-reviewable-changes` skill at
   `/sandbox-home/.codex/skills/stage-reviewable-changes/SKILL.md`.

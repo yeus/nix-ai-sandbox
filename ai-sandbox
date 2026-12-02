@@ -170,6 +170,10 @@ copy_dir_with_guard() {
   fi
 
   if [[ -e "$dst" ]]; then
+    # The previous sync may have preserved read-only modes from its source.
+    if [[ -d "$dst" && ! -L "$dst" ]]; then
+      chmod -R u+w "$dst" 2>/dev/null || true
+    fi
     rm -rf "$dst"
   fi
   mkdir -p "$dst"
