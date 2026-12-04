@@ -68,6 +68,38 @@ expecting its `/tmp` to appear on the host. `ai-sandbox reset-container .`
 removes all containers for the current workspace, but does not remove
 `/tmp/ais` files. This also discards any state stored only in those containers.
 
+### Extra host folders
+
+Large data that lives outside the project can be mounted with `-v` or
+`--mount` when a container is created. The option can be repeated:
+
+```bash
+ais shell -v /mnt/bigdisk/joulios-data
+```
+
+Without a container path, the folder appears at the same absolute path
+inside the sandbox as on the host. A symlink in the project that points at
+`/mnt/bigdisk/joulios-data` therefore works both on the host and in the
+sandbox. Pass `HOST:CONTAINER` to choose another location, for example
+`-v /mnt/bigdisk/joulios-data:/data/joulios`. Relative host paths are
+resolved from the current directory.
+
+Targets that would hide sandbox or system folders are refused: `/`,
+`/workspace`, `/tmp`, `/sandbox-home`, `/run`, and anything under `/nix`,
+`/usr`, `/etc`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/proc`, `/sys`, `/dev`
+or `/boot`. Folders inside `/workspace`, `/tmp` or `/run` are allowed, so
+external disks under `/run/media/...` work, and
+`-v DATA:/workspace/project/data` covers part of the project with the data.
+
+On SELinux hosts the folder gets Podman's shared label (`:z`), so several
+sandboxes can mount it; Podman relabels the host folder the first time, which
+can take a while for large trees. The mount is read-write.
+
+Mounts are set only when a container is created. `ais shell` always creates a
+fresh container. `ais start`, `ais warm`, `ais serve` and `ais exec` reuse an
+existing container and print a note that the new mounts were not applied; run
+`ai-sandbox reset-container .` first to recreate it.
+
 The sandbox shares the host's clock and uses the host timezone selected when
 the container is created. Daylight-saving transitions follow that timezone.
 Recreate existing containers to pick up this setting or a later change to the

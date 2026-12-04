@@ -26,10 +26,10 @@ fi
 usage() {
   cat <<'EOF'
 Usage:
-  ai-sandbox [start] [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [--android|--emulator|--android-emulator] [--android-gpu] [--logs] [--auto-reconnect|--no-auto-reconnect] [--auto-reconnect-interval SECONDS]
+  ai-sandbox [start] [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [-v|--mount HOST[:CONTAINER]] [--android|--emulator|--android-emulator] [--android-gpu] [--logs] [--auto-reconnect|--no-auto-reconnect] [--auto-reconnect-interval SECONDS]
     Start (or attach to) the sandbox for a workspace and launch VS Code by default.
 
-  ai-sandbox serve [WORKSPACE] [--flake PATH] [--instance NAME] [--port PORT] [--logs]
+  ai-sandbox serve [WORKSPACE] [--flake PATH] [--instance NAME] [-v|--mount HOST[:CONTAINER]] [--port PORT] [--logs]
   ai-sandbox serve [WORKSPACE] [--instance NAME] --stop
     Start or stop browser-based code-server on a stable loopback port.
 
@@ -63,13 +63,19 @@ Usage:
     Manage the host-level MCP slot gateway and its shared Cloudflare publisher.
     Public publishing is development-only until OAuth lands at the gateway.
 
-  ai-sandbox shell [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [--android|--emulator|--android-emulator] [--android-gpu] [-- COMMAND [ARGS...]]
+  ai-sandbox shell [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [-v|--mount HOST[:CONTAINER]] [--android|--emulator|--android-emulator] [--android-gpu] [-- COMMAND [ARGS...]]
     Start/attach the sandbox and open an interactive shell (or run command after --).
 
-  ai-sandbox warm [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [--android|--emulator|--android-emulator] [--android-gpu]
+  -v, --mount HOST[:CONTAINER]
+    Mount an extra host folder when a container is created (repeatable).
+    Without CONTAINER it appears at the same absolute path as on the host,
+    so host symlinks pointing at it also work inside the sandbox.
+    Existing containers keep their mounts; use reset-container to apply.
+
+  ai-sandbox warm [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [-v|--mount HOST[:CONTAINER]] [--android|--emulator|--android-emulator] [--android-gpu]
     Pre-start the sandbox container and dependencies without launching VS Code.
 
-  ai-sandbox exec [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [--android|--emulator|--android-emulator] [--android-gpu] -- COMMAND [ARGS...]
+  ai-sandbox exec [WORKSPACE] [--flake PATH] [--network host|bridge] [--instance NAME] [-v|--mount HOST[:CONTAINER]] [--android|--emulator|--android-emulator] [--android-gpu] -- COMMAND [ARGS...]
     Run a command inside the sandbox container.
 
   ai-sandbox install [WORKSPACE] [--force] [--only all|codex|opencode|pi|vscode|code-server]
@@ -548,6 +554,47 @@ selinux_mount_label_opt() {
     return 0
   fi
   printf ''
+}
+
+mount_target_is_reserved() {
+  case "$1" in
+    /|/workspace|/sandbox-home|/tmp|/nix|/nix/*|/proc|/proc/*|/sys|/sys/*|\
+    /dev|/dev/*|/etc|/etc/*|/usr|/usr/*|/bin|/bin/*|/sbin|/sbin/*|\
+    /lib|/lib/*|/lib64|/lib64/*|/boot|/boot/*|/run)
+      return 0 ;;
+  esac
+  return 1
+}
+
+# Resolve a --mount HOST[:CONTAINER] spec to a Podman -v value. Without
+# CONTAINER the host path appears at the same absolute path inside the
+# sandbox, so host symlinks that point at it also resolve in the container.
+# Data folders get the shared SELinux label (:z) instead of the private one
+# (:Z) so several sandboxes can mount the same folder.
+extra_mount_volume() {
+  local spec="$1" selinux_label_opt="$2" host target=""
+  host="${spec%%:*}"
+  [[ "$spec" != *:* ]] || target="${spec#*:}"
+  [[ -e "$host" ]] || { echo "Mount source does not exist: $host" >&2; return 1; }
+  host="$(realpath "$host")"
+  [[ -n "$target" ]] || target="$host"
+  [[ "$target" == /* ]] || {
+    echo "Mount target must be an absolute path: $target" >&2
+    return 1
+  }
+  target="$(realpath -m "$target")"
+  if mount_target_is_reserved "$target"; then
+    echo "Refusing to mount over sandbox or system path: $target" >&2
+    echo "Pass an explicit target, for example --mount $host:/data/$(basename "$host")" >&2
+    return 1
+  fi
+  printf '%s:%s%s\n' "$host" "$target" "${selinux_label_opt,,}"
+}
+
+warn_extra_mounts_not_applied() {
+  [[ ${#extra_mount_specs[@]} -gt 0 ]] || return 0
+  echo "Note: --mount only applies when a container is created; $1 keeps its existing mounts." >&2
+  echo "Run 'ai-sandbox reset-container' for this workspace to recreate it with the new mounts." >&2
 }
 
 ensure_android_state_dir() {
@@ -1051,6 +1098,7 @@ network_selected=0
 android_mode=0
 emulator_mode=0
 android_gpu=0
+extra_mount_specs=()
 
 if [[ $# -gt 0 ]]; then
   case "$1" in
@@ -1138,6 +1186,12 @@ while [[ $# -gt 0 ]]; do
       shift
       [[ $# -gt 0 ]] || { echo "--flake requires a path" >&2; exit 1; }
       flake_arg="$(realpath "$1")"
+      shift
+      ;;
+    -v|--mount)
+      shift
+      [[ $# -gt 0 && "$1" != -* ]] || { echo "--mount requires HOST[:CONTAINER]" >&2; exit 1; }
+      extra_mount_specs+=("$1")
       shift
       ;;
     --network)
@@ -2327,6 +2381,12 @@ if [[ "$cmd" == mcp && "$mcp_local_selected" -eq 1 ]]; then
   )
 fi
 
+extra_mount_args=()
+for spec in "${extra_mount_specs[@]}"; do
+  volume="$(extra_mount_volume "$spec" "$selinux_label_opt")" || exit 1
+  extra_mount_args+=(-v "$volume")
+done
+
 common_args=(
   --name "$container_name"
   --init
@@ -2361,6 +2421,7 @@ common_args=(
   -v "$home_mount_spec"
   -v "$nix_mount_spec"
   -v "$tmp_host_dir:/tmp${selinux_label_opt}"
+  "${extra_mount_args[@]}"
   "${mcp_port_args[@]}"
   "${mcp_mount_args[@]}"
   "${android_args[@]}"
@@ -2392,8 +2453,10 @@ run_detached() {
 
   if [[ "$existing_state" == "running" ]]; then
     echo "Sandbox container already running: $container_name"
+    warn_extra_mounts_not_applied "$container_name"
   elif [[ -n "$existing_state" ]]; then
     echo "Starting existing sandbox container $container_name..."
+    warn_extra_mounts_not_applied "$container_name"
     podman start "$container_name" >/dev/null
   else
     echo "Starting sandbox container $container_name..."
@@ -2456,6 +2519,7 @@ run_exec() {
   existing_container="$(pick_running_container_for_workspace "$workspace" "$runtime_profile" || true)"
   if [[ -n "$existing_container" ]]; then
     echo "Reusing running sandbox container $existing_container..."
+    warn_extra_mounts_not_applied "$existing_container"
     if [[ "$auto_reconnect" == "1" ]]; then
       reconnect_container_network "$existing_container" "pre-exec" || true
     fi
@@ -2467,6 +2531,7 @@ run_exec() {
   existing_state="$(podman inspect -f '{{.State.Status}}' "$container_name" 2>/dev/null || true)"
   if [[ -n "$existing_state" && "$existing_state" != "running" ]]; then
     echo "Starting existing sandbox container $container_name for exec..."
+    warn_extra_mounts_not_applied "$container_name"
     podman start "$container_name" >/dev/null
   elif [[ -z "$existing_state" ]]; then
     echo "No sandbox container found for workspace; creating persistent container..."
